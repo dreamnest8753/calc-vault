@@ -7,6 +7,7 @@ class Settings {
   static final ValueNotifier<ThemeMode> theme = ValueNotifier(ThemeMode.dark);
   static final ValueNotifier<String> lang = ValueNotifier('en');
   static final ValueNotifier<String> name = ValueNotifier('My Profile');
+    static final ValueNotifier<String?> avatar = ValueNotifier(null);
   static bool lockOnLeave = true;
   static bool suspendLock = false;
 
@@ -16,6 +17,7 @@ class Settings {
       theme.value = s['light'] == true ? ThemeMode.light : ThemeMode.dark;
       lang.value = (s['lang'] ?? 'en').toString();
       name.value = (s['name'] ?? 'My Profile').toString();
+            avatar.value = s['avatar']?.toString();
       lockOnLeave = s['lock'] != false;
     }
   }
@@ -25,6 +27,7 @@ class Settings {
       'light': theme.value == ThemeMode.light,
       'lang': lang.value,
       'name': name.value,
+            'avatar': avatar.value,
       'lock': lockOnLeave,
     };
     Vault.save();
@@ -41,6 +44,8 @@ class LangScope extends InheritedWidget {
 String tr(BuildContext c, String s) {
   final l = c.dependOnInheritedWidgetOfExactType<LangScope>()?.lang;
   return l == 'bn' ? (_bn[s] ?? s) : s;
+    'Change photo': 'ছবি বদলান',
+  'Remove photo': 'ছবি সরান',
 }
 
 // গ্যালারি পারমিশন/ডিলিট ডায়ালগের সময় অ্যাপ যেন লক না হয়
