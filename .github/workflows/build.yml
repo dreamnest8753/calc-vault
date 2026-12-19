@@ -15,6 +15,7 @@ jobs:
       - name: Android folder toiri
         run: |
           cp -r lib /tmp/lib_bak
+          cp *.png /tmp/ 2>/dev/null || true
           flutter create --platforms=android --org com.myapp --project-name calc_vault .
           rm -rf lib && cp -r /tmp/lib_bak lib
       - name: Manifest ar gradle thik kora
@@ -23,51 +24,26 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="Calculator Lock"|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/><application|' $M
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
-      - name: Icon toiri
-        continue-on-error: true
+      - name: App icon
         run: |
-          mkdir -p assets
-          pip install pillow
+          python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
           python3 - <<'PY'
-          from PIL import Image, ImageDraw
-          W = (255, 255, 255, 255)
-          def make(path, scale, full):
-              S = 1024
-              img = Image.new('RGBA', (S, S), (30, 34, 41, 255) if full else (0, 0, 0, 0))
-              d = ImageDraw.Draw(img)
-              g = int(S * scale); o = (S - g) // 2
-              gap = int(g * 0.05); t = (g - gap) // 2
-              r = int(t * 0.28); lw = int(t * 0.09); u = int(t * 0.22)
-              pos = [(o, o), (o + t + gap, o), (o, o + t + gap), (o + t + gap, o + t + gap)]
-              for i, (x, y) in enumerate(pos):
-                  col = (47, 107, 255, 255) if i == 3 else (51, 57, 68, 255)
-                  d.rounded_rectangle([x, y, x + t, y + t], radius=r, fill=col)
-                  cx, cy = x + t // 2, y + t // 2
-                  if i == 0:
-                      d.line([(cx - u, cy), (cx + u, cy)], fill=W, width=lw)
-                      d.line([(cx, cy - u), (cx, cy + u)], fill=W, width=lw)
-                  elif i == 1:
-                      d.line([(cx - u, cy - u), (cx + u, cy + u)], fill=W, width=lw)
-                      d.line([(cx - u, cy + u), (cx + u, cy - u)], fill=W, width=lw)
-                  elif i == 2:
-                      d.line([(cx - u, cy), (cx + u, cy)], fill=W, width=lw)
-                  else:
-                      d.rounded_rectangle([cx - u, cy - u // 5, cx + u, cy + int(u * 1.2)], radius=int(u * 0.25), fill=W)
-                      d.arc([cx - int(u * 0.6), cy - int(u * 1.15), cx + int(u * 0.6), cy + int(u * 0.3)], 180, 360, fill=W, width=lw)
-              img.save(path)
-          make('assets/icon.png', 0.78, True)
-          make('assets/icon_fg.png', 0.50, False)
+          import glob, os
+          from PIL import Image
+          files = glob.glob('*.png')
+          if not files:
+              raise SystemExit('ERROR: repo root e icon PNG nai')
+          src = Image.open(files[0]).convert('RGB')
+          w, h = src.size
+          s = min(w, h)
+          l = (w - s) // 2
+          t = (h - s) // 2
+          sq = src.crop((l, t, l + s, t + s))
+          for d, px in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
+              p = 'android/app/src/main/res/mipmap-' + d
+              os.makedirs(p, exist_ok=True)
+              sq.resize((px, px), Image.LANCZOS).save(p + '/ic_launcher.png')
           PY
-          cat > flutter_launcher_icons.yaml <<'EOF'
-          flutter_launcher_icons:
-            android: true
-            ios: false
-            image_path: "assets/icon.png"
-            adaptive_icon_background: "#1E2229"
-            adaptive_icon_foreground: "assets/icon_fg.png"
-          EOF
-          flutter pub add dev:flutter_launcher_icons
-          dart run flutter_launcher_icons -f flutter_launcher_icons.yaml
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
