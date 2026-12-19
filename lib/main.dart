@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'pin_service.dart';
+import 'vault_core.dart';
 import 'calculator_page.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Vault.init();
   runApp(const MyApp());
 }
 
@@ -12,7 +14,7 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Calculator',
+        title: 'Calculator Lock',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark(useMaterial3: true),
         home: const Gate(),
@@ -37,25 +39,29 @@ class _GateState extends State<Gate> {
   Widget build(BuildContext context) {
     if (has == null) return const Scaffold();
     if (has!) return const CalculatorPage();
-    return SetupPage(onDone: () => setState(() => has = true));
+    return PinSetupPage(
+        askDob: true, onDone: () => setState(() => has = true));
   }
 }
 
-class SetupPage extends StatefulWidget {
+class PinSetupPage extends StatefulWidget {
+  final bool askDob;
   final VoidCallback onDone;
-  const SetupPage({super.key, required this.onDone});
+  const PinSetupPage({super.key, required this.askDob, required this.onDone});
   @override
-  State<SetupPage> createState() => _SetupPageState();
+  State<PinSetupPage> createState() => _PinSetupPageState();
 }
 
-class _SetupPageState extends State<SetupPage> {
+class _PinSetupPageState extends State<PinSetupPage> {
   final c = TextEditingController();
   String? first;
+  bool pinOk = false;
+  DateTime? dob;
   String msg = '';
 
   Future<void> next() async {
     if (c.text.length != 4) {
-      setState(() => msg = '4 digit dite hobe');
+      setState(() => msg = '৪ ডিজিটের PIN দিন');
       return;
     }
     if (first == null) {
@@ -64,44 +70,83 @@ class _SetupPageState extends State<SetupPage> {
         c.clear();
         msg = '';
       });
-    } else if (first == c.text) {
-      await PinService.setPin(first!);
-      widget.onDone();
-    } else {
+      return;
+    }
+    if (first != c.text) {
       setState(() {
         first = null;
         c.clear();
-        msg = 'PIN mile nai, abar suru korun';
+        msg = 'PIN মেলেনি, আবার শুরু করুন';
       });
+      return;
+    }
+    if (widget.askDob) {
+      setState(() {
+        pinOk = true;
+        msg = '';
+      });
+    } else {
+      await finish();
     }
   }
 
+  Future<void> pickDob() async {
+    final d = await showDatePicker(
+        context: context,
+        initialDate: DateTime(2000),
+        firstDate: DateTime(1920),
+        lastDate: DateTime.now(),
+        helpText: 'আপনার জন্ম তারিখ');
+    if (d != null) setState(() => dob = d);
+  }
+
+  Future<void> finish() async {
+    await PinService.setPin(first!);
+    if (widget.askDob && dob != null) await PinService.setDob(dob!);
+    widget.onDone();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(first == null ? 'Notun 4 digit PIN din' : 'PIN abar likhun',
-                    style: const TextStyle(fontSize: 20)),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: c,
-                  obscureText: true,
-                  maxLength: 4,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: const TextStyle(fontSize: 28, letterSpacing: 12),
-                ),
-                Text(msg, style: const TextStyle(color: Colors.redAccent)),
-                const SizedBox(height: 16),
-                ElevatedButton(onPressed: next, child: const Text('Ok')),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) {
+    Widget body;
+    if (pinOk) {
+      body = Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('জন্ম তারিখ দিন', style: TextStyle(fontSize: 20)),
+        const SizedBox(height: 8),
+        const Text('PIN ভুলে গেলে এটা দিয়ে নতুন PIN সেট করবেন',
+            textAlign: TextAlign.center),
+        const SizedBox(height: 20),
+        OutlinedButton(
+            onPressed: pickDob,
+            child: Text(dob == null
+                ? 'তারিখ বাছাই করুন'
+                : '${dob!.day}/${dob!.month}/${dob!.year}')),
+        const SizedBox(height: 16),
+        ElevatedButton(
+            onPressed: dob == null ? null : finish,
+            child: const Text('সেভ করুন')),
+      ]);
+    } else {
+      body = Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(first == null ? 'নতুন ৪ ডিজিটের PIN দিন' : 'PIN আবার লিখুন',
+            style: const TextStyle(fontSize: 20)),
+        const SizedBox(height: 16),
+        TextField(
+          controller: c,
+          obscureText: true,
+          maxLength: 4,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: const TextStyle(fontSize: 28, letterSpacing: 12),
         ),
-      );
+        Text(msg, style: const TextStyle(color: Colors.redAccent)),
+        const SizedBox(height: 16),
+        ElevatedButton(onPressed: next, child: const Text('ঠিক আছে')),
+      ]);
+    }
+    return Scaffold(
+        body: Center(
+            child: Padding(padding: const EdgeInsets.all(32), child: body)));
+  }
 }
