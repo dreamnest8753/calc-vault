@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'avatar.dart';
 import 'main.dart';
 import 'pin_service.dart';
 import 'settings.dart';
@@ -52,19 +53,34 @@ class _ProfilePageState extends State<ProfilePage> {
       appBar: AppBar(title: Text(tr(context, 'Profile'))),
       body: ListView(children: [
         const SizedBox(height: 24),
-        ValueListenableBuilder<String>(
-          valueListenable: Settings.name,
-          builder: (_, n, __) => Column(children: [
-            CircleAvatar(
-                radius: 44,
-                child: Text(
-                    n.isEmpty ? '?' : String.fromCharCode(n.runes.first).toUpperCase(),
-                    style: const TextStyle(fontSize: 36))),
-            const SizedBox(height: 12),
-            Text(n, style: const TextStyle(fontSize: 22)),
-          ]),
-        ),
+        Column(children: [
+          GestureDetector(
+            onTap: pickAvatar,
+            child: Stack(children: [
+              const ProfileAvatar(radius: 52),
+              const Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: CircleAvatar(
+                      radius: 16, child: Icon(Icons.camera_alt, size: 18))),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          ValueListenableBuilder<String>(
+            valueListenable: Settings.name,
+            builder: (_, n, __) =>
+                Text(n, style: const TextStyle(fontSize: 22)),
+          ),
+        ]),
         const SizedBox(height: 16),
+        ListTile(
+            leading: const Icon(Icons.photo_camera),
+            title: Text(tr(context, 'Change photo')),
+            onTap: pickAvatar),
+        ListTile(
+            leading: const Icon(Icons.hide_image),
+            title: Text(tr(context, 'Remove photo')),
+            onTap: removeAvatar),
         ListTile(
             leading: const Icon(Icons.edit),
             title: Text(tr(context, 'Edit name')),
