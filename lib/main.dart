@@ -2,23 +2,66 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'pin_service.dart';
 import 'vault_core.dart';
+import 'settings.dart';
 import 'calculator_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Vault.init();
+  Settings.load();
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Calculator Lock',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark(useMaterial3: true),
-        home: const Gate(),
-      );
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  bool left = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused) {
+      if (Settings.lockOnLeave && !Settings.suspendLock) left = true;
+    } else if (s == AppLifecycleState.resumed && left) {
+      left = false;
+      navKey.currentState?.popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: Settings.theme,
+      builder: (_, tm, __) => ValueListenableBuilder<String>(
+        valueListenable: Settings.lang,
+        builder: (_, lg, __) => MaterialApp(
+          navigatorKey: navKey,
+          title: 'Calculator Lock',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData.light(useMaterial3: true),
+          darkTheme: ThemeData.dark(useMaterial3: true),
+          themeMode: tm,
+          builder: (ctx, child) => LangScope(lang: lg, child: child!),
+          home: const Gate(),
+        ),
+      ),
+    );
+  }
 }
 
 class Gate extends StatefulWidget {
@@ -39,8 +82,7 @@ class _GateState extends State<Gate> {
   Widget build(BuildContext context) {
     if (has == null) return const Scaffold();
     if (has!) return const CalculatorPage();
-    return PinSetupPage(
-        askDob: true, onDone: () => setState(() => has = true));
+    return PinSetupPage(askDob: true, onDone: () => setState(() => has = true));
   }
 }
 
@@ -61,7 +103,7 @@ class _PinSetupPageState extends State<PinSetupPage> {
 
   Future<void> next() async {
     if (c.text.length != 4) {
-      setState(() => msg = '৪ ডিজিটের PIN দিন');
+      setState(() => msg = tr(context, 'Enter a 4-digit PIN'));
       return;
     }
     if (first == null) {
@@ -76,7 +118,7 @@ class _PinSetupPageState extends State<PinSetupPage> {
       setState(() {
         first = null;
         c.clear();
-        msg = 'PIN মেলেনি, আবার শুরু করুন';
+        msg = tr(context, 'PINs did not match, start again');
       });
       return;
     }
@@ -96,7 +138,7 @@ class _PinSetupPageState extends State<PinSetupPage> {
         initialDate: DateTime(2000),
         firstDate: DateTime(1920),
         lastDate: DateTime.now(),
-        helpText: 'আপনার জন্ম তারিখ');
+        helpText: tr(context, 'Enter date of birth'));
     if (d != null) setState(() => dob = d);
   }
 
@@ -111,24 +153,28 @@ class _PinSetupPageState extends State<PinSetupPage> {
     Widget body;
     if (pinOk) {
       body = Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('জন্ম তারিখ দিন', style: TextStyle(fontSize: 20)),
+        Text(tr(context, 'Enter date of birth'),
+            style: const TextStyle(fontSize: 20)),
         const SizedBox(height: 8),
-        const Text('PIN ভুলে গেলে এটা দিয়ে নতুন PIN সেট করবেন',
+        Text(tr(context, 'Use it to set a new PIN if you forget'),
             textAlign: TextAlign.center),
         const SizedBox(height: 20),
         OutlinedButton(
             onPressed: pickDob,
             child: Text(dob == null
-                ? 'তারিখ বাছাই করুন'
+                ? tr(context, 'Pick a date')
                 : '${dob!.day}/${dob!.month}/${dob!.year}')),
         const SizedBox(height: 16),
         ElevatedButton(
             onPressed: dob == null ? null : finish,
-            child: const Text('সেভ করুন')),
+            child: Text(tr(context, 'Save'))),
       ]);
     } else {
       body = Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(first == null ? 'নতুন ৪ ডিজিটের PIN দিন' : 'PIN আবার লিখুন',
+        Text(
+            first == null
+                ? tr(context, 'Enter a new 4-digit PIN')
+                : tr(context, 'Enter PIN again'),
             style: const TextStyle(fontSize: 20)),
         const SizedBox(height: 16),
         TextField(
@@ -142,7 +188,7 @@ class _PinSetupPageState extends State<PinSetupPage> {
         ),
         Text(msg, style: const TextStyle(color: Colors.redAccent)),
         const SizedBox(height: 16),
-        ElevatedButton(onPressed: next, child: const Text('ঠিক আছে')),
+        ElevatedButton(onPressed: next, child: Text(tr(context, 'OK'))),
       ]);
     }
     return Scaffold(
