@@ -2,10 +2,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
-import 'package:video_player/video_player.dart';
 import 'vault_core.dart';
+import 'settings.dart';
+import 'player.dart';
+import 'profile_page.dart';
 
-// ---------------- হোম: ছবি / ভিডিও / ব্যাকআপ ----------------
+// ---------------- Home ----------------
 class VaultHome extends StatefulWidget {
   const VaultHome({super.key});
   @override
@@ -18,8 +20,8 @@ class _VaultHomeState extends State<VaultHome> {
         child: ListTile(
           contentPadding: const EdgeInsets.all(20),
           leading: Icon(icon, size: 44, color: col),
-          title: Text(title, style: const TextStyle(fontSize: 22)),
-          subtitle: Text('${Vault.count(kind)} টি ফাইল'),
+          title: Text(tr(context, title), style: const TextStyle(fontSize: 22)),
+          subtitle: Text('${Vault.count(kind)} ${tr(context, 'files')}'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {
             await Navigator.push(
@@ -34,16 +36,35 @@ class _VaultHomeState extends State<VaultHome> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Calculator Lock')),
+        appBar: AppBar(
+          leading: Padding(
+            padding: const EdgeInsets.all(8),
+            child: GestureDetector(
+              onTap: () async {
+                await Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const ProfilePage()));
+                setState(() {});
+              },
+              child: ValueListenableBuilder<String>(
+                valueListenable: Settings.name,
+                builder: (_, n, __) => CircleAvatar(
+                    child: Text(n.isEmpty
+                        ? '?'
+                        : String.fromCharCode(n.runes.first).toUpperCase())),
+              ),
+            ),
+          ),
+          title: const Text('Calculator Lock'),
+        ),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          card(Icons.photo_library, Colors.lightBlueAccent, 'ছবি', 'photo'),
-          card(Icons.video_library, Colors.orangeAccent, 'ভিডিও', 'video'),
-          card(Icons.backup, Colors.greenAccent, 'ব্যাকআপ', 'backup'),
+          card(Icons.photo_library, Colors.lightBlueAccent, 'Photos', 'photo'),
+          card(Icons.video_library, Colors.orangeAccent, 'Videos', 'video'),
+          card(Icons.backup, Colors.greenAccent, 'Backup', 'backup'),
         ]),
       );
 }
 
-// ---------------- গ্যালারিতে সেভ ----------------
+// ---------------- Gallery save ----------------
 Future<void> _save(File f, String orig, String? r) async {
   if (isVideo(f.path)) {
     await PhotoManager.editor.saveVideo(f, title: orig, relativePath: r);
@@ -66,7 +87,7 @@ Future<void> saveToGallery(File f, String orig, String? rel) async {
   }
 }
 
-// ---------------- ফোল্ডার / ফাইল ব্রাউজার ----------------
+// ---------------- Browser ----------------
 class BrowserPage extends StatefulWidget {
   final Directory dir;
   final String kind; // photo, video, backup
@@ -101,51 +122,59 @@ class _BrowserPageState extends State<BrowserPage> {
     if (mounted) setState(() {});
   }
 
-  void snack(String m) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(m)));
+  void snack(String m) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Future<bool> confirm(String t, String c) async =>
       await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(title: Text(t), content: Text(c), actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('না')),
-                TextButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('হ্যাঁ')),
-              ])) ==
+          builder: (ctx) => AlertDialog(
+                  title: Text(tr(ctx, t)),
+                  content: Text(tr(ctx, c)),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(tr(ctx, 'No'))),
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(tr(ctx, 'Yes'))),
+                  ])) ==
       true;
 
-  // গ্যালারিতে আগের জায়গায় ফেরত
   Future<void> unhide() async {
-    final ps = await PhotoManager.requestPermissionExtend();
-    if (!ps.hasAccess) {
-      snack('গ্যালারির পারমিশন দিন');
-      return;
-    }
     setState(() => busy = true);
     int ok = 0;
-    for (final f in picked) {
-      final n = baseName(f.path);
-      final m = Vault.meta[n] as Map?;
-      try {
-        await saveToGallery(f, (m?['orig'] ?? n) as String, m?['rel'] as String?);
-        await f.delete();
-        Vault.meta.remove(n);
-        ok++;
-      } catch (_) {}
-    }
+    bool allowed = true;
+    await noLock(() async {
+      final ps = await PhotoManager.requestPermissionExtend();
+      if (!ps.hasAccess) {
+        allowed = false;
+        return;
+      }
+      for (final f in picked) {
+        final n = baseName(f.path);
+        final m = Vault.meta[n] as Map?;
+        try {
+          await saveToGallery(
+              f, (m?['orig'] ?? n) as String, m?['rel'] as String?);
+          await f.delete();
+          Vault.meta.remove(n);
+          ok++;
+        } catch (_) {}
+      }
+    });
     Vault.save();
     sel.clear();
     busy = false;
     load();
-    snack('$ok টি ফাইল গ্যালারিতে ফেরত গেছে');
+    if (!mounted) return;
+    snack(allowed
+        ? '$ok ${tr(context, 'files returned to gallery')}'
+        : tr(context, 'Allow gallery permission'));
   }
 
-  // ছবি/ভিডিও থেকে ডিলিট => ব্যাকআপে
   Future<void> toBackup() async {
-    if (!await confirm('ডিলিট করবেন?', 'ফাইলগুলো ব্যাকআপ ফোল্ডারে যাবে।')) return;
+    if (!await confirm('Delete?', 'Files will move to Backup.')) return;
     for (final f in picked) {
       final n = baseName(f.path);
       final m = Map<String, dynamic>.from((Vault.meta[n] as Map?) ?? {});
@@ -158,7 +187,6 @@ class _BrowserPageState extends State<BrowserPage> {
     load();
   }
 
-  // ব্যাকআপ থেকে আগের ফোল্ডারে
   Future<void> restore() async {
     for (final f in picked) {
       final n = baseName(f.path);
@@ -168,11 +196,11 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     sel.clear();
     load();
-    snack('আগের ফোল্ডারে ফেরত গেছে');
+    if (mounted) snack(tr(context, 'Restored to original folder'));
   }
 
   Future<void> permDelete() async {
-    if (!await confirm('চিরতরে মুছবেন?', 'এটা আর ফেরত পাওয়া যাবে না।')) return;
+    if (!await confirm('Delete forever?', 'This cannot be undone.')) return;
     for (final f in picked) {
       await f.delete();
       Vault.meta.remove(baseName(f.path));
@@ -186,19 +214,20 @@ class _BrowserPageState extends State<BrowserPage> {
     final c = TextEditingController();
     final name = await showDialog<String>(
         context: context,
-        builder: (_) => AlertDialog(
-              title: const Text('নতুন ফোল্ডার'),
+        builder: (ctx) => AlertDialog(
+              title: Text(tr(ctx, 'New folder')),
               content: TextField(
                   controller: c,
                   autofocus: true,
-                  decoration: const InputDecoration(hintText: 'ফোল্ডারের নাম')),
+                  decoration:
+                      InputDecoration(hintText: tr(ctx, 'Folder name'))),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('বাতিল')),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(tr(ctx, 'Cancel'))),
                 TextButton(
-                    onPressed: () => Navigator.pop(context, c.text),
-                    child: const Text('তৈরি করুন')),
+                    onPressed: () => Navigator.pop(ctx, c.text),
+                    child: Text(tr(ctx, 'Create'))),
               ],
             ));
     final n = (name ?? '').replaceAll(RegExp(r'[/\\]'), '').trim();
@@ -209,10 +238,10 @@ class _BrowserPageState extends State<BrowserPage> {
 
   Future<void> delFolder(Directory d) async {
     if (d.listSync().isNotEmpty) {
-      snack('ফোল্ডারে ফাইল আছে, আগে খালি করুন');
+      snack(tr(context, 'Folder is not empty, empty it first'));
       return;
     }
-    if (await confirm('ফোল্ডার মুছবেন?', baseName(d.path))) {
+    if (await confirm('Delete folder?', baseName(d.path))) {
       d.deleteSync();
       load();
     }
@@ -247,7 +276,8 @@ class _BrowserPageState extends State<BrowserPage> {
                   builder: (_) => ViewerPage(files: files, index: index)));
         }
       },
-      onLongPress: () => setState(() => s ? sel.remove(f.path) : sel.add(f.path)),
+      onLongPress: () =>
+          setState(() => s ? sel.remove(f.path) : sel.add(f.path)),
       child: Stack(fit: StackFit.expand, children: [
         isVideo(f.path)
             ? Container(
@@ -274,31 +304,249 @@ class _BrowserPageState extends State<BrowserPage> {
                 icon: const Icon(Icons.close),
                 onPressed: () => setState(sel.clear))
             : null,
-        title: Text(selecting ? '${sel.length} টি বাছাই' : widget.title),
+        title: Text(selecting
+            ? '${sel.length} ${tr(context, 'selected')}'
+            : tr(context, widget.title)),
         actions: selecting
             ? [
                 IconButton(
-                    tooltip: 'সব বাছাই',
+                    tooltip: tr(context, 'Select all'),
                     icon: const Icon(Icons.select_all),
                     onPressed: () =>
                         setState(() => sel.addAll(files.map((f) => f.path)))),
                 if (backup) ...[
                   IconButton(
-                      tooltip: 'Restore',
+                      tooltip: tr(context, 'Restore'),
                       icon: const Icon(Icons.restore),
                       onPressed: restore),
                   IconButton(
-                      tooltip: 'Permanent delete',
+                      tooltip: tr(context, 'Permanent delete'),
                       icon: const Icon(Icons.delete_forever),
                       onPressed: permDelete),
                 ] else ...[
                   IconButton(
-                      tooltip: 'Unhide',
+                      tooltip: tr(context, 'Unhide'),
                       icon: const Icon(Icons.unarchive),
                       onPressed: unhide),
                   IconButton(
-                      tooltip: 'Delete',
+                      tooltip: tr(context, 'Delete'),
                       icon: const Icon(Icons.delete),
+                      onPressed: toBackup),
+                ],
+              ]
+            : [
+                if (!backup)
+                  IconButton(
+                      tooltip: tr(context, 'New folder'),
+                      icon: const Icon(Icons.create_new_folder),
+                      onPressed: newFolder),
+              ],
+      ),
+      floatingActionButton: (backup || selecting || busy)
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'Hide files')),
+              onPressed: () async {
+                await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            PickerPage(kind: widget.kind, dir: widget.dir)));
+                load();
+              }),
+      body: busy
+          ? const Center(child: CircularProgressIndicator())
+          : total == 0
+              ? Center(child: Text(tr(context, 'Nothing here')))
+              : GridView.builder(
+                  padding: const EdgeInsets.all(4),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 4),
+                  itemCount: total,
+                  itemBuilder: (_, i) => i < subs.length
+                      ? folderTile(subs[i])
+                      : fileTile(files[i - subs.length], i - subs.length),
+                ),
+    );
+  }
+}
+
+// ---------------- Viewer ----------------
+class ViewerPage extends StatelessWidget {
+  final List<File> files;
+  final int index;
+  const ViewerPage({super.key, required this.files, required this.index});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        body: PageView.builder(
+          controller: PageController(initialPage: index),
+          itemCount: files.length,
+          itemBuilder: (_, i) {
+            final f = files[i];
+            if (isVideo(f.path)) {
+              return VideoPlayerView(key: ValueKey(f.path), file: f);
+            }
+            return Stack(children: [
+              Positioned.fill(
+                  child: InteractiveViewer(child: Image.file(f))),
+              const SafeArea(
+                  child: Align(
+                      alignment: Alignment.topLeft,
+                      child: BackButton(color: Colors.white))),
+            ]);
+          },
+        ),
+      );
+}
+
+// ---------------- Picker ----------------
+class PickerPage extends StatefulWidget {
+  final String kind;
+  final Directory dir;
+  const PickerPage({super.key, required this.kind, required this.dir});
+  @override
+  State<PickerPage> createState() => _PickerPageState();
+}
+
+class _PickerPageState extends State<PickerPage> {
+  final List<AssetEntity> assets = [];
+  final Set<AssetEntity> selected = {};
+  AssetPathEntity? path;
+  int page = 0;
+  bool loading = false, more = true, denied = false, busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    init();
+  }
+
+  Future<void> init() async {
+    final ps = await noLock(() => PhotoManager.requestPermissionExtend());
+    if (!ps.hasAccess) {
+      if (mounted) setState(() => denied = true);
+      return;
+    }
+    final paths = await PhotoManager.getAssetPathList(
+        onlyAll: true,
+        type: widget.kind == 'video' ? RequestType.video : RequestType.image);
+    if (paths.isEmpty) return;
+    path = paths.first;
+    loadMore();
+  }
+
+  Future<void> loadMore() async {
+    if (loading || !more || path == null) return;
+    loading = true;
+    final l = await path!.getAssetListPaged(page: page, size: 120);
+    page++;
+    if (l.length < 120) more = false;
+    if (mounted) setState(() => assets.addAll(l));
+    loading = false;
+  }
+
+  Future<void> hide() async {
+    setState(() => busy = true);
+    await noLock(() async {
+      final done = <String>[];
+      int i = 0;
+      for (final a in selected) {
+        i++;
+        try {
+          final f = await a.originFile;
+          if (f == null) continue;
+          final title = await a.titleAsync;
+          final n = '${DateTime.now().microsecondsSinceEpoch}${i}_$title';
+          final dest = File('${widget.dir.path}/$n');
+          await f.copy(dest.path);
+          if (dest.existsSync() && dest.lengthSync() == f.lengthSync()) {
+            Vault.meta[n] = {
+              'orig': title,
+              'rel': a.relativePath,
+              'home': Vault.rel(widget.dir),
+            };
+            done.add(a.id);
+          }
+        } catch (_) {}
+      }
+      Vault.save();
+      if (done.isNotEmpty) {
+        await PhotoManager.editor.deleteWithIds(done);
+      }
+    });
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (denied) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: ElevatedButton(
+              onPressed: PhotoManager.openSetting,
+              child: Text(tr(context, 'Allow permission in Settings'))),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+          title: Text('${selected.length} ${tr(context, 'selected')}')),
+      floatingActionButton: selected.isEmpty || busy
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: hide,
+              icon: const Icon(Icons.lock),
+              label: Text(tr(context, 'Hide'))),
+      body: busy
+          ? const Center(child: CircularProgressIndicator())
+          : NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.metrics.pixels > n.metrics.maxScrollExtent - 600) {
+                  loadMore();
+                }
+                return false;
+              },
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 4, mainAxisSpacing: 2, crossAxisSpacing: 2),
+                itemCount: assets.length,
+                itemBuilder: (_, i) {
+                  final a = assets[i];
+                  final sel = selected.contains(a);
+                  return GestureDetector(
+                    onTap: () => setState(
+                        () => sel ? selected.remove(a) : selected.add(a)),
+                    child: Stack(fit: StackFit.expand, children: [
+                      Image(
+                        image: AssetEntityImageProvider(a,
+                            isOriginal: false,
+                            thumbnailSize: const ThumbnailSize.square(200)),
+                        fit: BoxFit.cover,
+                      ),
+                      if (a.type == AssetType.video)
+                        const Positioned(
+                            right: 4,
+                            bottom: 4,
+                            child: Icon(Icons.videocam, size: 18)),
+                      if (sel)
+                        Container(
+                            color: Colors.black54,
+                            child: const Icon(Icons.check_circle,
+                                color: Colors.orange, size: 32)),
+                    ]),
+                  );
+                },
+              ),
+            ),
+    );
+  }
+}               icon: const Icon(Icons.delete),
                       onPressed: toBackup),
                 ],
               ]
