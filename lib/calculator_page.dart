@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:math_expressions/math_expressions.dart';
 import 'main.dart';
 import 'pin_service.dart';
+import 'settings.dart';
 import 'vault_page.dart';
 
 const _green = Color(0xFF26C96F);
@@ -53,7 +54,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
         initialDate: DateTime(2000),
         firstDate: DateTime(1920),
         lastDate: DateTime.now(),
-        helpText: 'জন্ম তারিখ দিন');
+        helpText: tr(context, 'Enter date of birth'));
     if (d == null || !mounted) return;
     if (await PinService.checkDob(d)) {
       if (!mounted) return;
@@ -63,7 +64,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
               builder: (_) => PinSetupPage(
                   askDob: false, onDone: () => Navigator.pop(context))));
     } else {
-      _snack('তারিখ মেলেনি');
+      _snack(tr(context, 'Date did not match'));
     }
   }
 
@@ -89,8 +90,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
           onTap: () => tap(t),
           child: Center(
               child: icon != null
-                  ? Icon(icon, color: c, size: 34)
-                  : Text(t, style: TextStyle(fontSize: 36, color: c))),
+                  ? Icon(icon, color: c, size: 30)
+                  : Text(t, style: TextStyle(fontSize: 30, color: c))),
         ),
       );
 
@@ -103,7 +104,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
       body: SafeArea(
         child: Column(children: [
           Expanded(
-            flex: 2,
+            flex: 1,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onLongPress: forgot,
@@ -121,7 +122,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
             ),
           ),
           Expanded(
-            flex: 5,
+            flex: 1,
             child: Container(
               decoration: const BoxDecoration(
                   color: Color(0xFF1A1A1A),
@@ -148,7 +149,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(8),
                         child: Material(
                           color: _green,
                           borderRadius: BorderRadius.circular(18),
@@ -158,7 +159,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
                             child: const Center(
                                 child: Text('=',
                                     style: TextStyle(
-                                        fontSize: 40, color: Colors.white))),
+                                        fontSize: 36, color: Colors.white))),
                           ),
                         ),
                       ),
