@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:math_expressions/math_expressions.dart';
+import 'main.dart';
 import 'pin_service.dart';
 import 'vault_page.dart';
+
+const _green = Color(0xFF26C96F);
+const _red = Color(0xFFE53935);
 
 class CalculatorPage extends StatefulWidget {
   const CalculatorPage({super.key});
@@ -12,20 +16,15 @@ class CalculatorPage extends StatefulWidget {
 class _CalculatorPageState extends State<CalculatorPage> {
   String input = '';
 
-  static const rows = [
-    ['C', '⌫', '%', '÷'],
-    ['7', '8', '9', '×'],
-    ['4', '5', '6', '-'],
-    ['1', '2', '3', '+'],
-    ['0', '.', '='],
-  ];
+  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(m), duration: const Duration(seconds: 1)));
 
   Future<void> onEquals() async {
     if (RegExp(r'^\d{4}$').hasMatch(input) && await PinService.check(input)) {
       setState(() => input = '');
       if (!mounted) return;
       await Navigator.push(
-          context, MaterialPageRoute(builder: (_) => const VaultPage()));
+          context, MaterialPageRoute(builder: (_) => const VaultHome()));
       return;
     }
     if (input.isEmpty) return;
@@ -35,23 +34,38 @@ class _CalculatorPageState extends State<CalculatorPage> {
           .replaceAll('÷', '/')
           .replaceAll('%', '/100'));
       final r = exp.evaluate(EvaluationType.REAL, ContextModel());
-      String out;
       if (r.isNaN || r.isInfinite) {
-        out = 'Error';
-      } else if (r == r.roundToDouble()) {
-        out = r.toInt().toString();
-      } else {
-        out = double.parse(r.toStringAsFixed(8)).toString();
+        _snack('Error');
+        return;
       }
-      setState(() => input = out == 'Error' ? '' : out);
-      if (out == 'Error') _snack('Error');
+      setState(() => input = r == r.roundToDouble()
+          ? r.toInt().toString()
+          : double.parse(r.toStringAsFixed(8)).toString());
     } catch (_) {
       _snack('Error');
     }
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 1)));
+  // ডিসপ্লে অনেকক্ষণ চেপে ধরলে PIN ভুলে যাওয়ার অপশন
+  Future<void> forgot() async {
+    final d = await showDatePicker(
+        context: context,
+        initialDate: DateTime(2000),
+        firstDate: DateTime(1920),
+        lastDate: DateTime.now(),
+        helpText: 'জন্ম তারিখ দিন');
+    if (d == null || !mounted) return;
+    if (await PinService.checkDob(d)) {
+      if (!mounted) return;
+      Navigator.push(
+          context,
+          MaterialPageRoute(
+              builder: (_) => PinSetupPage(
+                  askDob: false, onDone: () => Navigator.pop(context))));
+    } else {
+      _snack('তারিখ মেলেনি');
+    }
+  }
 
   void tap(String k) {
     if (k == '=') {
@@ -69,60 +83,92 @@ class _CalculatorPageState extends State<CalculatorPage> {
     });
   }
 
-  bool isOp(String k) => ['÷', '×', '-', '+', '='].contains(k);
+  Widget k(String t, {Color c = Colors.white, IconData? icon}) => Expanded(
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => tap(t),
+          child: Center(
+              child: icon != null
+                  ? Icon(icon, color: c, size: 34)
+                  : Text(t, style: TextStyle(fontSize: 36, color: c))),
+        ),
+      );
+
+  Widget row(List<Widget> c) => Expanded(child: Row(children: c));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              flex: 2,
+        child: Column(children: [
+          Expanded(
+            flex: 2,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: forgot,
               child: Container(
                 alignment: Alignment.bottomRight,
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
                 child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
                   child: Text(input.isEmpty ? '0' : input,
-                      style: const TextStyle(fontSize: 64)),
+                      style: const TextStyle(
+                          fontSize: 64, color: Colors.white)),
                 ),
               ),
             ),
-            Expanded(
-              flex: 5,
-              child: Column(
-                children: rows
-                    .map((r) => Expanded(
-                          child: Row(
-                            children: r
-                                .map((k) => Expanded(
-                                      flex: k == '0' ? 2 : 1,
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(5),
-                                        child: ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: isOp(k)
-                                                ? Colors.orange
-                                                : Colors.grey.shade800,
-                                            foregroundColor: Colors.white,
-                                            shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(40)),
-                                          ),
-                                          onPressed: () => tap(k),
-                                          child: Text(k,
-                                              style: const TextStyle(fontSize: 28)),
-                                        ),
-                                      ),
-                                    ))
-                                .toList(),
+          ),
+          Expanded(
+            flex: 5,
+            child: Container(
+              decoration: const BoxDecoration(
+                  color: Color(0xFF1A1A1A),
+                  borderRadius:
+                      BorderRadius.vertical(top: Radius.circular(24))),
+              child: Column(children: [
+                row([
+                  k('C', c: _red),
+                  k('÷', c: _green),
+                  k('×', c: _green),
+                  k('⌫', c: _green, icon: Icons.backspace_outlined),
+                ]),
+                row([k('7'), k('8'), k('9'), k('-', c: _green)]),
+                row([k('4'), k('5'), k('6'), k('+', c: _green)]),
+                Expanded(
+                  flex: 2,
+                  child: Row(children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(children: [
+                        row([k('1'), k('2'), k('3')]),
+                        row([k('%'), k('0'), k('.')]),
+                      ]),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Material(
+                          color: _green,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => tap('='),
+                            child: const Center(
+                                child: Text('=',
+                                    style: TextStyle(
+                                        fontSize: 40, color: Colors.white))),
                           ),
-                        ))
-                    .toList(),
-              ),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ]),
             ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
