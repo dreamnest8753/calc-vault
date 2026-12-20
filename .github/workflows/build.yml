@@ -15,7 +15,6 @@ jobs:
       - name: Android folder toiri
         run: |
           cp -r lib /tmp/lib_bak
-          cp *.png /tmp/ 2>/dev/null || true
           flutter create --platforms=android --org com.myapp --project-name calc_vault .
           rm -rf lib && cp -r /tmp/lib_bak lib
       - name: Manifest ar gradle thik kora
@@ -24,21 +23,6 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="Calculator Lock"|' $M
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/><application|' $M
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
-      - name: Lint bondho kora
-        run: |
-          mkdir -p ~/.gradle
-          cat >> ~/.gradle/gradle.properties <<'EOF'
-          android.lintOptions.checkReleaseBuilds=false
-          EOF
-          cat > android/init.gradle <<'EOF'
-          allprojects {
-              tasks.configureEach { t ->
-                  if (t.name.startsWith('lintVital') || t.name.startsWith('lintAnalyze') || t.name.startsWith('lintReport')) {
-                      t.enabled = false
-                  }
-              }
-          }
-          EOF
       - name: App icon
         run: |
           python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
@@ -60,10 +44,7 @@ jobs:
               sq.resize((px, px), Image.LANCZOS).save(p + '/ic_launcher.png')
           PY
       - run: flutter pub get
-      - run: cd android && ./gradlew --init-script init.gradle --version || true
-      - run: flutter build apk --release --android-skip-build-dependency-validation -Pandroid.injected.invoked.from.ide=false
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.project.android.lintOptions.checkReleaseBuilds=false"
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: calc-vault-apk
