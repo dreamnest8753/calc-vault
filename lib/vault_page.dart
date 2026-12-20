@@ -6,6 +6,7 @@ import 'vault_core.dart';
 import 'settings.dart';
 import 'player.dart';
 import 'profile_page.dart';
+import 'avatar.dart';
 
 // ---------------- Home ----------------
 class VaultHome extends StatefulWidget {
@@ -45,13 +46,7 @@ class _VaultHomeState extends State<VaultHome> {
                     MaterialPageRoute(builder: (_) => const ProfilePage()));
                 setState(() {});
               },
-              child: ValueListenableBuilder<String>(
-                valueListenable: Settings.name,
-                builder: (_, n, __) => CircleAvatar(
-                    child: Text(n.isEmpty
-                        ? '?'
-                        : String.fromCharCode(n.runes.first).toUpperCase())),
-              ),
+              child: const ProfileAvatar(),
             ),
           ),
           title: const Text('Calculator Lock'),
